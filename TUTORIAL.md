@@ -129,6 +129,8 @@ curl https://mi-api.supertools.cl/salud
 4. **Copia la clave** que aparece (`sk-susapi-…`). Se muestra una sola vez; si la pierdes, revócala y crea otra.
 5. En **Probar**, presiona **Enviar prueba**: debería responder "listo".
 
+Arriba de todo está **Cuenta de Claude**: muestra con qué cuenta está funcionando la API. Desde ahí puedes **cerrar la sesión** e **iniciar sesión** con otra cuenta cuando quieras (por ejemplo, si cambias de plan). Tus agentes y sus claves siguen iguales.
+
 La sesión del panel se cierra sola tras 10 minutos sin uso.
 
 ## Paso 6 · Ajusta tus perfiles
@@ -249,7 +251,8 @@ Continue y otras.
 | La API responde 429 `limite_de_uso` | Se acabó el cupo de tu plan por ahora. Espera a que se renueve. |
 | La API responde 401 | Clave mal copiada o revocada. Crea otra en el panel. |
 | La API responde 503 "cola llena" | Hay más peticiones que `max_simultaneas`. Súbelo en `config.json` si tu VPS tiene RAM (unos 200 MB por petición). |
-| "el motor no respondió" | Revisa `journalctl -u susapi -n 50`. Si el token venció, borra `/home/susapi/.susapi.env` y vuelve a correr el instalador. |
+| "el motor no respondió" | Revisa `journalctl -u susapi -n 50`. Si la sesión venció: panel → Cuenta de Claude → Cerrar sesión → Iniciar sesión. |
+| La API responde 503 `sin_cuenta` | No hay cuenta con sesión iniciada. Panel → Cuenta de Claude → **Iniciar sesión con tu cuenta de Claude**. |
 
 ## Actualizar
 

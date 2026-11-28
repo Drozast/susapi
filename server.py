@@ -128,6 +128,8 @@ class Motor:
         self.env = {**os.environ, "DISABLE_AUTOUPDATER": "1"}
 
     def correr(self, modelo, esfuerzo, sistema, prompt, al_delta=None):
+        if not self.env.get("CLAUDE_CODE_OAUTH_TOKEN"):
+            raise ErrorApi(503, "No hay una cuenta conectada. Inicia sesión desde el panel.", "sin_cuenta")
         if not self.cupo.acquire(timeout=self.cfg.get("espera_cola_s", 120)):
             raise ErrorApi(503, "cola llena, intenta de nuevo", "ocupado")
         fd, ruta = tempfile.mkstemp(suffix=".txt")
@@ -235,16 +237,37 @@ class App:
     def ruta_token(self):
         return os.path.expanduser(self.cfg.get("archivo_token", "~/.susapi.env"))
 
-    def cambiar_token(self, token):
-        """Guarda la nueva sesión (una sola cuenta) y la usan las peticiones siguientes, sin reiniciar."""
+    def ruta_cuenta(self):
+        return os.path.join(os.path.dirname(self.cfg["_ruta"]), "cuenta.json")
+
+    def cambiar_token(self, token, etiqueta=""):
+        """Inicia sesión con una cuenta (reemplaza la anterior). Las peticiones siguientes la usan sin reiniciar."""
         guardar_texto(self.ruta_token(), f"CLAUDE_CODE_OAUTH_TOKEN={token}\n")
+        guardar_json(self.ruta_cuenta(), {"etiqueta": etiqueta,
+                                          "desde": datetime.now(timezone.utc).isoformat(timespec="seconds")})
         self.motor.env["CLAUDE_CODE_OAUTH_TOKEN"] = token
 
-    def cuenta_conectada(self):
+    def cerrar_cuenta(self):
+        """Cierra la sesión de la cuenta: borra el token. Agentes y claves no cambian."""
+        self.motor.env.pop("CLAUDE_CODE_OAUTH_TOKEN", None)
+        guardar_texto(self.ruta_token(), "")
         try:
-            return datetime.fromtimestamp(os.path.getmtime(self.ruta_token()), timezone.utc).isoformat(timespec="seconds")
-        except OSError:
+            os.remove(self.ruta_cuenta())
+        except FileNotFoundError:
+            pass
+
+    def cuenta_conectada(self):
+        if not self.motor.env.get("CLAUDE_CODE_OAUTH_TOKEN"):
             return None
+        try:
+            with open(self.ruta_cuenta()) as f:
+                return json.load(f)
+        except (OSError, ValueError):  # instalada antes de existir cuenta.json
+            try:
+                desde = datetime.fromtimestamp(os.path.getmtime(self.ruta_token()), timezone.utc)
+                return {"etiqueta": "", "desde": desde.isoformat(timespec="seconds")}
+            except OSError:
+                return {"etiqueta": "", "desde": None}
 
     def agente(self, headers):
         h = headers.get("Authorization", "")

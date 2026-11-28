@@ -89,9 +89,15 @@
     $("#perfil-prueba").replaceChildren(...Object.keys(d.perfiles).map((p) => el("option", { value: p }, [p])));
     $("#perfil-prueba").value = d.perfiles[previo] ? previo : d.perfil_por_defecto;
 
-    $("#cuenta-info").textContent = d.cuenta_conectada
-      ? "Conectada el " + new Date(d.cuenta_conectada).toLocaleString("es-CL") + "."
-      : "No hay ninguna cuenta conectada.";
+    const c = d.cuenta_conectada;
+    $("#cuenta-on").hidden = !c;
+    $("#cuenta-off").hidden = !!c;
+    if (c) {
+      $("#cuenta-etiqueta").textContent = c.etiqueta ? ": " + c.etiqueta : "";
+      $("#cuenta-desde").textContent = c.desde ? "Desde el " + new Date(c.desde).toLocaleString("es-CL") : "";
+      $("#form-reconectar").hidden = true;
+      $("#form-codigo-auth").hidden = true;
+    }
 
     $("#tabla-actividad").replaceChildren(...(d.ultimas.length ? d.ultimas.map((u) => el("tr", {}, [
       el("td", { texto: (u.t || "").replace("T", " ").replace("+00:00", "") }),
@@ -159,10 +165,20 @@
     try { await api("POST", "clave", d); $("#form-clave").reset(); aviso("Contraseña cambiada. Se cerraron las otras sesiones."); } catch (e) { aviso(e.message); }
   });
 
-  $("#reconectar").addEventListener("click", () => {
-    $("#form-reconectar").hidden = false;
-    $("#form-codigo-auth").hidden = true;
-    $("#form-reconectar [name=actual]").focus();
+  function pasosCuenta(paso) {
+    $("#form-reconectar").hidden = paso !== 1;
+    $("#form-codigo-auth").hidden = paso !== 2;
+    $("#cuenta-off").hidden = paso !== 0 || !!(estado && estado.cuenta_conectada);
+  }
+
+  $("#cuenta-entrar").addEventListener("click", () => { pasosCuenta(1); $("#form-reconectar [name=etiqueta]").focus(); });
+  document.querySelectorAll("form.pasos .cancelar").forEach((b) => b.addEventListener("click", () => {
+    $("#form-reconectar").reset(); $("#form-codigo-auth").reset(); pasosCuenta(0);
+  }));
+
+  $("#cuenta-salir").addEventListener("click", async () => {
+    if (!confirm("¿Cerrar la sesión de esta cuenta de Claude?\n\nTus agentes y sus claves no cambian, pero no podrán responder hasta que inicies sesión con una cuenta.")) return;
+    try { pintar(await api("POST", "cuenta/salir")); aviso("Sesión de la cuenta cerrada"); } catch (e) { aviso(e.message); }
   });
 
   enviar($("#form-reconectar"), async (d) => {
@@ -172,8 +188,7 @@
       if (!/^https:\/\/claude\.ai\/oauth\/authorize\?/.test(r.url)) throw new Error("enlace inesperado");
       $("#enlace-auth").href = r.url;
       $("#form-reconectar").reset();
-      $("#form-reconectar").hidden = true;
-      $("#form-codigo-auth").hidden = false;
+      pasosCuenta(2);
     } catch (e) { aviso(e.message); $("#form-reconectar [name=codigo]").value = ""; }
   });
 
@@ -182,8 +197,7 @@
       aviso("Conectando…");
       pintar(await api("POST", "cuenta/codigo", d));
       $("#form-codigo-auth").reset();
-      $("#form-codigo-auth").hidden = true;
-      aviso("Cuenta conectada. Usa «Probar» para verificarla.");
+      aviso("Sesión iniciada. Usa «Probar» para verificarla.");
     } catch (e) { aviso(e.message); }
   });
 

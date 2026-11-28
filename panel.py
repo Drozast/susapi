@@ -379,9 +379,18 @@ class Panel:
             self.auditar(h, "cambiar_clave")
             return self.enviar(h, 200, {"ok": True})
 
+        if metodo == "POST" and accion == "cuenta/salir":
+            self.app.cerrar_cuenta()
+            self.cerrar_reconexion()
+            self.auditar(h, "cerrar_sesion_cuenta")
+            return self.enviar(h, 200, self.estado(s))
+
         if metodo == "POST" and accion == "cuenta/iniciar":
+            if self.app.cuenta_conectada():
+                raise ValueError("ya hay una cuenta con sesión iniciada; cierra su sesión primero")
+            etiqueta = re.sub(r"[^\w áéíóúñÁÉÍÓÚÑ.@-]", "", str(d.get("etiqueta", "")))[:40].strip()
             self.reautenticar(h, d, "reconectar_inicio")
-            url = self.iniciar_reconexion()
+            url = self.iniciar_reconexion(etiqueta)
             self.auditar(h, "reconectar_inicio", url is not None)
             if not url:
                 raise ValueError("no se pudo iniciar el login; revisa los registros del servicio")
@@ -394,7 +403,7 @@ class Panel:
             ok = self.terminar_reconexion(codigo)
             self.auditar(h, "reconectar_fin", ok)
             if not ok:
-                raise ValueError("no se recibió la sesión; vuelve a presionar Reconectar e inténtalo de nuevo")
+                raise ValueError("no se recibió la sesión; cancela y vuelve a presionar «Iniciar sesión»")
             return self.enviar(h, 200, self.estado(s))
 
         self.err(h, 404, "acción no encontrada")
@@ -446,7 +455,7 @@ class Panel:
                 return m.group(0)
         return None
 
-    def iniciar_reconexion(self):
+    def iniciar_reconexion(self, etiqueta=""):
         with self.lock_cuenta:
             self.cerrar_reconexion()
             maestro, esclavo = os.openpty()
@@ -456,7 +465,7 @@ class Panel:
             proc = subprocess.Popen([self.app.motor.cli, "setup-token"], stdin=esclavo, stdout=esclavo, stderr=esclavo,
                                     cwd=self.app.motor.vacio, env=env, start_new_session=True, close_fds=True)
             os.close(esclavo)
-            self.reconexion = {"proc": proc, "fd": maestro, "creado": time.time()}
+            self.reconexion = {"proc": proc, "fd": maestro, "creado": time.time(), "etiqueta": etiqueta}
             url = self.leer_hasta(maestro, URL_AUTH, 40)
             if not url:
                 self.cerrar_reconexion()
@@ -472,10 +481,11 @@ class Panel:
             time.sleep(0.5)
             os.write(r["fd"], b"\r")
             token = self.leer_hasta(r["fd"], TOKEN, 60)
+            etiqueta = r["etiqueta"]
             self.cerrar_reconexion()
             if not token:
                 return False
-            self.app.cambiar_token(token)
+            self.app.cambiar_token(token, etiqueta)
             return True
 
     def estado(self, s):

@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>susapi · panel</title>
-<link rel="stylesheet" href="/panel/app.css?v=3">
-<script src="/panel/app.js?v=3" defer></script>
+<link rel="stylesheet" href="/panel/app.css?v=4">
+<script src="/panel/app.js?v=4" defer></script>
 </head>
 <body>
 
@@ -26,12 +26,47 @@
 
 <div id="vista-panel" hidden>
   <header class="barra">
-    <strong id="nombre-api">susapi</strong> <span class="version">v3</span>
+    <strong id="nombre-api">susapi</strong> <span class="version">v4</span>
     <span class="aviso">La sesión se cierra tras 10 min sin uso</span>
     <button id="salir" class="secundario">Salir</button>
   </header>
 
   <main class="contenido">
+    <section class="tarjeta cuenta">
+      <h2>Cuenta de Claude</h2>
+
+      <div id="cuenta-on" hidden>
+        <p class="estado-cuenta"><span class="punto punto-on" aria-hidden="true"></span>
+          <span>Sesión iniciada<strong id="cuenta-etiqueta"></strong></span></p>
+        <p class="sub" id="cuenta-desde"></p>
+        <button id="cuenta-salir" type="button" class="peligro">Cerrar sesión de la cuenta</button>
+      </div>
+
+      <div id="cuenta-off" hidden>
+        <p class="estado-cuenta"><span class="punto punto-off" aria-hidden="true"></span><span>Sin cuenta conectada</span></p>
+        <p class="sub">Tus agentes y sus claves siguen igual: recibirán un aviso de "sin cuenta" hasta que inicies sesión.</p>
+        <button id="cuenta-entrar" type="button">Iniciar sesión con tu cuenta de Claude</button>
+      </div>
+
+      <form id="form-reconectar" class="columna pasos" hidden>
+        <p class="paso">Paso 1 de 2 · Confirma que eres tú</p>
+        <label>Nombre para reconocer la cuenta (opcional)<input name="etiqueta" maxlength="40" placeholder="ej. cuenta trabajo" autocomplete="off"></label>
+        <input type="text" name="usuario" autocomplete="username" hidden>
+        <label>Tu contraseña del panel<input name="actual" type="password" autocomplete="current-password" required maxlength="256"></label>
+        <label>Código de tu app autenticadora<input name="codigo" inputmode="numeric" autocomplete="one-time-code" pattern="\d{6}" maxlength="6" required></label>
+        <div class="fila"><button type="submit">Continuar</button><button type="button" class="secundario cancelar">Cancelar</button></div>
+      </form>
+
+      <form id="form-codigo-auth" class="columna pasos" hidden>
+        <p class="paso">Paso 2 de 2 · Autoriza tu cuenta</p>
+        <p>Abre este enlace, entra con tu cuenta de Claude y presiona <em>Autorizar</em>:</p>
+        <p><a id="enlace-auth" class="boton-enlace" target="_blank" rel="noopener noreferrer">Abrir Claude para autorizar ↗</a></p>
+        <label>Pega aquí el código que te muestra la página<input name="codigo_auth" required maxlength="400" autocomplete="off"></label>
+        <div class="fila"><button type="submit">Iniciar sesión</button><button type="button" class="secundario cancelar">Cancelar</button></div>
+        <p class="sub">El enlace vence en 10 minutos.</p>
+      </form>
+    </section>
+
     <section class="tarjeta">
       <h2>Agentes</h2>
       <p class="sub">Cada sistema que use la API tiene su propia clave. Si se filtra, revócala y crea otra.</p>
@@ -86,28 +121,6 @@
           <tbody id="tabla-actividad"></tbody>
         </table>
       </div>
-    </section>
-
-    <section class="tarjeta">
-      <h2>Cuenta de Claude conectada</h2>
-      <p class="sub" id="cuenta-info">—</p>
-      <p class="sub">Reconéctala si venció la sesión o si quieres dejar otra cuenta de forma permanente. Se guarda una sola cuenta a la vez.</p>
-      <button id="reconectar" type="button" class="secundario">Reconectar cuenta</button>
-
-      <form id="form-reconectar" class="columna" hidden>
-        <input type="text" name="usuario" autocomplete="username" hidden>
-        <label>Tu contraseña del panel<input name="actual" type="password" autocomplete="current-password" required maxlength="256"></label>
-        <label>Código de tu app autenticadora<input name="codigo" inputmode="numeric" autocomplete="one-time-code" pattern="\d{6}" maxlength="6" required></label>
-        <button type="submit">Continuar</button>
-      </form>
-
-      <form id="form-codigo-auth" class="columna" hidden>
-        <p><strong>1.</strong> Abre este enlace, entra con la cuenta de Claude que quieres conectar y presiona <em>Autorizar</em>:</p>
-        <p><a id="enlace-auth" target="_blank" rel="noopener noreferrer">Abrir autorización</a></p>
-        <label><strong>2.</strong> Pega aquí el código que te muestra la página<input name="codigo_auth" required maxlength="400" autocomplete="off"></label>
-        <button type="submit">Conectar</button>
-        <p class="sub">El enlace vence en 10 minutos.</p>
-      </form>
     </section>
 
     <section class="tarjeta">

@@ -46,3 +46,11 @@ code { background: var(--codigo); padding: 8px 10px; border-radius: 6px; word-br
 .toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--texto); color: var(--fondo); padding: 10px 16px; border-radius: 8px; font-size: 14px; max-width: calc(100% - 32px); }
 @media (max-width: 600px) { .barra .aviso { display: none; } .barra button { margin-left: auto; } }
 .version { color: var(--suave); font-size: 12px; }
+.cuenta { border-width: 2px; }
+.estado-cuenta { display: flex; align-items: center; gap: 10px; font-size: 16px; margin: 8px 0 4px; }
+.punto { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+.punto-on { background: var(--ok); box-shadow: 0 0 0 4px color-mix(in srgb, var(--ok) 20%, transparent); }
+.punto-off { background: var(--suave); }
+.paso { margin: 0; font-weight: 600; color: var(--acento); }
+.pasos { margin-top: 8px; max-width: 420px; }
+.boton-enlace { display: inline-block; padding: 9px 14px; border-radius: 8px; border: 1px solid var(--acento); color: var(--acento); text-decoration: none; font-weight: 600; }

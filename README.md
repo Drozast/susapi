@@ -34,7 +34,7 @@ API key de pago por token.
 - **Modelo y esfuerzo por petición:** cada perfil define modelo y esfuerzo (`low`, `medium`, `high`, `xhigh`, `max`), y se pueden sobrescribir en cada llamada.
 - **Streaming** en los dos formatos.
 - **Una clave por agente**, con uso por agente (peticiones y tokens) y revocación inmediata.
-- **Panel web** con contraseña + 2FA obligatorio.
+- **Panel web** con contraseña + 2FA obligatorio: agentes, perfiles, uso, y cerrar o iniciar la sesión de tu cuenta de Claude sin tocar la API.
 - **Cola:** limita las peticiones simultáneas para no gastar tu cupo de golpe.
 - **Sin dependencias:** Python 3 de la librería estándar. Nada que `pip install`.
 
@@ -177,7 +177,7 @@ su - susapi -c "~/.local/bin/claude update"                                     
 python3 server.py --selftest             # pruebas
 ```
 
-El token de sesión dura un año. Para renovarlo, borra `/home/susapi/.susapi.env` y vuelve a correr el instalador.
+La sesión de la cuenta dura un año. Para renovarla o cambiar de cuenta: panel → **Cuenta de Claude** → *Cerrar sesión de la cuenta* y después *Iniciar sesión con tu cuenta de Claude*. Tus agentes y sus claves no cambian.
 
 **Desinstalar:** `systemctl disable --now susapi && rm /etc/systemd/system/susapi.service && userdel -r susapi`
 
