@@ -1,0 +1,28 @@
+{
+  "nombre": "susapi",
+  "escuchar": "0.0.0.0",
+  "puerto": 8787,
+  "ruta": "/api",
+  "panel": true,
+  "proxy_confiable": "",
+  "perfiles": {
+    "rapido": {
+      "modelo": "haiku",
+      "esfuerzo": "low"
+    },
+    "normal": {
+      "modelo": "sonnet",
+      "esfuerzo": "medium"
+    },
+    "pensador": {
+      "modelo": "opus",
+      "esfuerzo": "high"
+    }
+  },
+  "perfil_por_defecto": "normal",
+  "sistema_por_defecto": "Eres un asistente útil. Responde en el idioma del usuario.",
+  "max_simultaneas": 2,
+  "espera_cola_s": 120,
+  "timeout_s": 300,
+  "claves": {}
+}

@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>susapi · panel</title>
+<link rel="stylesheet" href="/panel/app.css">
+<script src="/panel/app.js" defer></script>
+</head>
+<body>
+
+<main id="vista-login" class="login" hidden>
+  <form id="form-login" class="tarjeta" autocomplete="on">
+    <h1>susapi</h1>
+    <p class="sub">Panel de administración</p>
+    <label>Usuario<input name="usuario" autocomplete="username" required maxlength="64"></label>
+    <label>Contraseña<input name="clave" type="password" autocomplete="current-password" required maxlength="256"></label>
+    <label>Código de tu app autenticadora
+      <input name="codigo" inputmode="numeric" autocomplete="one-time-code" pattern="\d{6}" maxlength="6" required placeholder="123456">
+    </label>
+    <button type="submit">Entrar</button>
+    <p class="error" id="error-login" role="alert"></p>
+  </form>
+</main>
+
+<div id="vista-panel" hidden>
+  <header class="barra">
+    <strong id="nombre-api">susapi</strong>
+    <span class="aviso">La sesión se cierra tras 10 min sin uso</span>
+    <button id="salir" class="secundario">Salir</button>
+  </header>
+
+  <main class="contenido">
+    <section class="tarjeta">
+      <h2>Agentes</h2>
+      <p class="sub">Cada sistema que use la API tiene su propia clave. Si se filtra, revócala y crea otra.</p>
+      <div class="tabla-envoltura">
+        <table>
+          <thead><tr><th>Agente</th><th>Peticiones</th><th>Errores</th><th>Tokens entrada</th><th>Tokens salida</th><th></th></tr></thead>
+          <tbody id="tabla-agentes"></tbody>
+        </table>
+      </div>
+      <form id="form-agente" class="fila">
+        <input name="nombre" placeholder="nombre del agente (ej. hermes)" pattern="[a-z0-9][a-z0-9_\-]{1,31}" required maxlength="32">
+        <button type="submit">Crear agente</button>
+      </form>
+      <div id="clave-nueva" class="clave-nueva" hidden>
+        <p><strong>Copia esta clave ahora.</strong> No se vuelve a mostrar.</p>
+        <div class="fila"><code id="clave-texto"></code><button id="copiar" class="secundario" type="button">Copiar</button></div>
+      </div>
+    </section>
+
+    <section class="tarjeta">
+      <h2>Perfiles</h2>
+      <p class="sub">Los agentes piden un perfil por su nombre. Cada perfil define el modelo y el esfuerzo.</p>
+      <div class="tabla-envoltura">
+        <table>
+          <thead><tr><th>Perfil</th><th>Modelo</th><th>Esfuerzo</th><th>Por defecto</th><th></th></tr></thead>
+          <tbody id="tabla-perfiles"></tbody>
+        </table>
+      </div>
+      <form id="form-perfil" class="fila">
+        <input name="nombre" placeholder="nuevo perfil" pattern="[a-z0-9][a-z0-9_\-]{1,31}" required maxlength="32">
+        <input name="modelo" list="modelos" placeholder="modelo" required maxlength="64">
+        <select name="esfuerzo" id="esfuerzo-nuevo"></select>
+        <button type="submit">Agregar</button>
+      </form>
+      <datalist id="modelos"><option value="haiku"><option value="sonnet"><option value="opus"></datalist>
+    </section>
+
+    <section class="tarjeta">
+      <h2>Probar</h2>
+      <div class="fila">
+        <select id="perfil-prueba"></select>
+        <button id="probar" type="button">Enviar prueba</button>
+        <span id="resultado-prueba" class="sub"></span>
+      </div>
+    </section>
+
+    <section class="tarjeta">
+      <h2>Actividad reciente</h2>
+      <div class="tabla-envoltura">
+        <table>
+          <thead><tr><th>Hora (UTC)</th><th>Agente</th><th>Perfil</th><th>Modelo</th><th>Esfuerzo</th><th>Tokens</th><th>ms</th><th>Estado</th></tr></thead>
+          <tbody id="tabla-actividad"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="tarjeta">
+      <h2>Cambiar contraseña</h2>
+      <form id="form-clave" class="columna">
+        <input type="text" name="usuario" autocomplete="username" hidden>
+        <label>Contraseña actual<input name="actual" type="password" autocomplete="current-password" required maxlength="256"></label>
+        <label>Nueva contraseña (mínimo 12)<input name="nueva" type="password" autocomplete="new-password" minlength="12" required maxlength="256"></label>
+        <label>Código de tu app autenticadora<input name="codigo" inputmode="numeric" autocomplete="one-time-code" pattern="\d{6}" maxlength="6" required></label>
+        <button type="submit">Cambiar</button>
+      </form>
+    </section>
+  </main>
+  <div id="toast" class="toast" role="status" hidden></div>
+</div>
+
+</body>
+</html>

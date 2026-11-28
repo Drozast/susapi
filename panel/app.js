@@ -1,0 +1,178 @@
+"use strict";
+// Todo el texto se inserta con textContent: nada del servidor se interpreta como HTML.
+(() => {
+  const $ = (s) => document.querySelector(s);
+  let csrf = "";
+  let estado = null;
+
+  function el(tag, props = {}, hijos = []) {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(props)) {
+      if (k === "texto") e.textContent = v;
+      else if (k === "clase") e.className = v;
+      else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+      else e.setAttribute(k, v);
+    }
+    for (const h of hijos) e.append(h);
+    return e;
+  }
+
+  function aviso(msg) {
+    const t = $("#toast");
+    t.textContent = msg;
+    t.hidden = false;
+    clearTimeout(aviso.t);
+    aviso.t = setTimeout(() => (t.hidden = true), 3500);
+  }
+
+  async function api(metodo, ruta, cuerpo) {
+    const opts = { method: metodo, credentials: "same-origin", headers: {} };
+    if (metodo !== "GET") {
+      opts.headers["Content-Type"] = "application/json";
+      opts.headers["X-CSRF"] = csrf;
+      opts.body = JSON.stringify(cuerpo || {});
+    }
+    const r = await fetch("/panel/api/" + ruta, opts);
+    const d = await r.json().catch(() => ({}));
+    if (r.status === 401 && ruta !== "login") { mostrarLogin("Tu sesión se cerró. Vuelve a entrar."); throw new Error("sesión"); }
+    if (!r.ok) throw new Error(d.error || "error " + r.status);
+    return d;
+  }
+
+  function mostrarLogin(msg) {
+    csrf = ""; estado = null;
+    $("#vista-panel").hidden = true;
+    $("#vista-login").hidden = false;
+    $("#error-login").textContent = msg || "";
+    $("#form-login").reset();
+    $("#clave-nueva").hidden = true;
+  }
+
+  function pintar(d) {
+    estado = d; csrf = d.csrf;
+    $("#vista-login").hidden = true;
+    $("#vista-panel").hidden = false;
+    $("#nombre-api").textContent = d.nombre;
+    document.title = d.nombre + " · panel";
+    const n = (x) => (x || 0).toLocaleString("es-CL");
+
+    $("#tabla-agentes").replaceChildren(...(d.agentes.length ? d.agentes.map((a) => el("tr", {}, [
+      el("td", { texto: a.nombre }),
+      el("td", { clase: "num", texto: n(a.peticiones) }),
+      el("td", { clase: "num", texto: n(a.errores) }),
+      el("td", { clase: "num", texto: n(a.entrada) }),
+      el("td", { clase: "num", texto: n(a.salida) }),
+      el("td", {}, [el("button", { clase: "peligro", type: "button", texto: "Revocar", onclick: () => revocar(a.nombre) })]),
+    ])) : [el("tr", {}, [el("td", { colspan: "6", clase: "sub", texto: "Aún no hay agentes. Crea el primero abajo." })])]));
+
+    const opcionesEsfuerzo = (sel) => d.esfuerzos.map((e) => el("option", e === sel ? { value: e, selected: "" } : { value: e }, [e]));
+    $("#esfuerzo-nuevo").replaceChildren(...opcionesEsfuerzo("medium"));
+
+    $("#tabla-perfiles").replaceChildren(...Object.entries(d.perfiles).map(([nombre, p]) => {
+      const modelo = el("input", { value: p.modelo, list: "modelos", maxlength: "64", "aria-label": "modelo de " + nombre });
+      const esfuerzo = el("select", { "aria-label": "esfuerzo de " + nombre }, opcionesEsfuerzo(p.esfuerzo));
+      const defecto = el("input", { type: "radio", name: "defecto", "aria-label": "por defecto " + nombre, onchange: () => porDefecto(nombre) });
+      defecto.checked = nombre === d.perfil_por_defecto;
+      return el("tr", {}, [
+        el("td", { texto: nombre }),
+        el("td", {}, [modelo]),
+        el("td", {}, [esfuerzo]),
+        el("td", {}, [defecto]),
+        el("td", {}, [
+          el("button", { clase: "secundario", type: "button", texto: "Guardar", onclick: () => guardarPerfil(nombre, modelo.value, esfuerzo.value) }), " ",
+          el("button", { clase: "peligro", type: "button", texto: "Borrar", onclick: () => borrarPerfil(nombre) }),
+        ]),
+      ]);
+    }));
+
+    const previo = $("#perfil-prueba").value;
+    $("#perfil-prueba").replaceChildren(...Object.keys(d.perfiles).map((p) => el("option", { value: p }, [p])));
+    $("#perfil-prueba").value = d.perfiles[previo] ? previo : d.perfil_por_defecto;
+
+    $("#tabla-actividad").replaceChildren(...(d.ultimas.length ? d.ultimas.map((u) => el("tr", {}, [
+      el("td", { texto: (u.t || "").replace("T", " ").replace("+00:00", "") }),
+      el("td", { texto: u.agente || "" }),
+      el("td", { texto: u.perfil || "—" }),
+      el("td", { texto: u.modelo || "—" }),
+      el("td", { texto: u.esfuerzo || "—" }),
+      el("td", { clase: "num", texto: u.ok ? n(u.entrada) + " / " + n(u.salida) : "—" }),
+      el("td", { clase: "num", texto: n(u.ms) }),
+      el("td", { clase: u.ok ? "estado-ok" : "estado-error", texto: u.ok ? "ok" : (u.error || "error") }),
+    ])) : [el("tr", {}, [el("td", { colspan: "8", clase: "sub", texto: "Sin actividad todavía." })])]));
+  }
+
+  async function cargar() {
+    try { pintar(await api("GET", "estado")); } catch (e) { if (e.message !== "sesión") mostrarLogin(); }
+  }
+
+  async function revocar(nombre) {
+    if (!confirm("¿Revocar la clave de «" + nombre + "»? Ese agente dejará de funcionar de inmediato.")) return;
+    try { pintar(await api("DELETE", "agentes/" + encodeURIComponent(nombre))); aviso("Clave revocada"); } catch (e) { aviso(e.message); }
+  }
+  async function guardarPerfil(nombre, modelo, esfuerzo) {
+    try { pintar(await api("PUT", "perfiles/" + encodeURIComponent(nombre), { modelo, esfuerzo })); aviso("Perfil guardado"); } catch (e) { aviso(e.message); }
+  }
+  async function borrarPerfil(nombre) {
+    if (!confirm("¿Borrar el perfil «" + nombre + "»? Los agentes que lo usen recibirán error.")) return;
+    try { pintar(await api("DELETE", "perfiles/" + encodeURIComponent(nombre))); aviso("Perfil borrado"); } catch (e) { aviso(e.message); }
+  }
+  async function porDefecto(nombre) {
+    try { pintar(await api("POST", "por-defecto", { perfil: nombre })); aviso("Perfil por defecto: " + nombre); } catch (e) { aviso(e.message); cargar(); }
+  }
+
+  function enviar(form, fn) {
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const boton = form.querySelector("button[type=submit]");
+      boton.disabled = true;
+      try { await fn(Object.fromEntries(new FormData(form))); } finally { boton.disabled = false; }
+    });
+  }
+
+  enviar($("#form-login"), async (d) => {
+    try {
+      const r = await api("POST", "login", d);
+      csrf = r.csrf;
+      await cargar();
+    } catch (e) { $("#error-login").textContent = e.message; $("#form-login [name=codigo]").value = ""; }
+  });
+
+  enviar($("#form-agente"), async (d) => {
+    try {
+      const r = await api("POST", "agentes", d);
+      pintar(r.estado);
+      $("#clave-texto").textContent = r.clave;
+      $("#clave-nueva").hidden = false;
+      $("#form-agente").reset();
+    } catch (e) { aviso(e.message); }
+  });
+
+  enviar($("#form-perfil"), async (d) => {
+    try { pintar(await api("PUT", "perfiles/" + encodeURIComponent(d.nombre), d)); $("#form-perfil").reset(); aviso("Perfil agregado"); } catch (e) { aviso(e.message); }
+  });
+
+  enviar($("#form-clave"), async (d) => {
+    try { await api("POST", "clave", d); $("#form-clave").reset(); aviso("Contraseña cambiada. Se cerraron las otras sesiones."); } catch (e) { aviso(e.message); }
+  });
+
+  $("#copiar").addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText($("#clave-texto").textContent); aviso("Copiada"); } catch { aviso("Cópiala a mano"); }
+  });
+
+  $("#probar").addEventListener("click", async (ev) => {
+    const b = ev.currentTarget; b.disabled = true;
+    $("#resultado-prueba").textContent = "Enviando…";
+    try {
+      const r = await api("POST", "probar", { perfil: $("#perfil-prueba").value });
+      $("#resultado-prueba").textContent = (r.ok ? "Respondió: " : "Error: ") + r.texto + " · " + r.ms + " ms";
+      cargar();
+    } catch (e) { $("#resultado-prueba").textContent = e.message; } finally { b.disabled = false; }
+  });
+
+  $("#salir").addEventListener("click", async () => {
+    try { await api("POST", "salir"); } catch {}
+    mostrarLogin("Sesión cerrada.");
+  });
+
+  cargar();
+})();

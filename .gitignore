@@ -1,0 +1,10 @@
+config.json
+admin.json
+uso.jsonl
+panel.jsonl
+.susapi.env
+*.tmp
+__pycache__/
+.claude/
+*.png
+.DS_Store

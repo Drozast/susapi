@@ -1,0 +1,20 @@
+[Unit]
+Description=susapi - tu suscripción como API para tus agentes
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=susapi
+WorkingDirectory=/home/susapi/susapi
+EnvironmentFile=/home/susapi/.susapi.env
+ExecStart=/usr/bin/python3 /home/susapi/susapi/server.py
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/home/susapi /tmp
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
