@@ -499,6 +499,7 @@ class Panel:
             "csrf": s["csrf"],
             "nombre": cfg.get("nombre", "susapi"),
             "perfil_por_defecto": cfg["perfil_por_defecto"],
+            "ruta": cfg.get("ruta", "/api"),
             "perfiles": cfg["perfiles"],
             "esfuerzos": list(self.app.esfuerzos),
             "agentes": [{"nombre": n, **uso.get(n, {"peticiones": 0, "errores": 0, "entrada": 0, "salida": 0})}

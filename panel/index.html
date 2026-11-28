@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>susapi · panel</title>
-<link rel="stylesheet" href="/panel/app.css?v=5">
-<script src="/panel/app.js?v=5" defer></script>
+<link rel="stylesheet" href="/panel/app.css?v=7">
+<script src="/panel/app.js?v=7" defer></script>
 </head>
 <body>
 
@@ -26,7 +26,7 @@
 
 <div id="vista-panel" hidden>
   <header class="barra">
-    <strong id="nombre-api">susapi</strong> <span class="version">v5</span>
+    <strong id="nombre-api">susapi</strong> <span class="version">v7</span>
     <span class="aviso">La sesión se cierra tras 10 min sin uso</span>
     <button id="salir" class="secundario">Salir</button>
   </header>
@@ -84,6 +84,51 @@
         <p><strong>Copia esta clave ahora.</strong> No se vuelve a mostrar.</p>
         <div class="fila"><code id="clave-texto"></code><button id="copiar" class="secundario" type="button">Copiar</button></div>
       </div>
+    </section>
+
+    <section class="tarjeta">
+      <h2>Cómo conectar tus agentes</h2>
+      <p class="sub">Tutorial en 4 pasos. Tu herramienta necesita 3 datos: la dirección, la clave del agente y el perfil (va en el campo «modelo»).</p>
+
+      <h3 class="paso-guia"><span>1</span> Crea un agente</h3>
+      <p class="sub">En la sección <strong>Agentes</strong> (arriba), escribe un nombre (ej. <code>n8n</code>, <code>hermes</code>, <code>mi-bot</code>) y presiona <em>Crear agente</em>. Copia la clave: se muestra una sola vez. Usa una clave distinta para cada sistema.</p>
+
+      <h3 class="paso-guia"><span>2</span> Copia tus datos de conexión</h3>
+      <div class="tabla-envoltura">
+        <table class="datos">
+          <tbody>
+            <tr><th>URL base (compatible con OpenAI)</th><td><code id="dato-url-openai"></code></td><td><button type="button" class="secundario copiar" data-de="dato-url-openai">Copiar</button></td></tr>
+            <tr><th>URL formato propio</th><td><code id="dato-url-propia"></code></td><td><button type="button" class="secundario copiar" data-de="dato-url-propia">Copiar</button></td></tr>
+            <tr><th>Clave</th><td><code id="dato-clave">la de tu agente (sk-susapi-…)</code></td><td></td></tr>
+            <tr><th>Modelo / perfil</th><td><code id="dato-perfiles"></code></td><td></td></tr>
+            <tr><th>Esfuerzo (opcional)</th><td><code>low · medium · high · xhigh · max</code></td><td></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3 class="paso-guia"><span>3</span> Pégalos en tu herramienta o tu código</h3>
+      <p class="sub">Elige dónde lo vas a usar y copia el ejemplo.</p>
+      <div class="pestanas" role="tablist">
+        <button type="button" class="pestana activa" data-ej="curl" role="tab">Terminal</button>
+        <button type="button" class="pestana" data-ej="python" role="tab">Python</button>
+        <button type="button" class="pestana" data-ej="js" role="tab">JavaScript</button>
+        <button type="button" class="pestana" data-ej="herramientas" role="tab">n8n / opencode / otras</button>
+      </div>
+      <div class="ejemplo">
+        <pre><code id="ejemplo-codigo"></code></pre>
+        <button type="button" class="secundario copiar" data-de="ejemplo-codigo">Copiar</button>
+      </div>
+      <p class="sub" id="ejemplo-nota"></p>
+
+      <h3 class="paso-guia"><span>4</span> Comprueba que funciona</h3>
+      <p class="sub">Ejecuta el ejemplo o envía un mensaje desde tu herramienta. La petición aparece en <strong>Actividad reciente</strong> con el nombre del agente, el perfil, los tokens y el tiempo. Si ves un error:</p>
+      <ul class="sub errores-guia">
+        <li><code>401</code>: la clave está mal copiada o fue revocada.</li>
+        <li><code>429 limite_de_uso</code>: se acabó el uso de la cuenta; el mensaje dice cuándo se renueva.</li>
+        <li><code>503 sin_cuenta</code>: no hay cuenta de Claude con sesión iniciada (sección de arriba).</li>
+        <li><code>400 perfil desconocido</code>: el «modelo» debe ser uno de tus perfiles.</li>
+      </ul>
+      <p class="sub">Usa la clave solo en servidores o scripts, nunca en una página web pública. No hay function calling: sirve para texto, resúmenes, clasificación y JSON.</p>
     </section>
 
     <section class="tarjeta">

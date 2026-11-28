@@ -99,6 +99,8 @@
       $("#form-codigo-auth").hidden = true;
     }
 
+    ejemplos();
+
     $("#tabla-actividad").replaceChildren(...(d.ultimas.length ? d.ultimas.map((u) => el("tr", {}, [
       el("td", { texto: (u.t || "").replace("T", " ").replace("+00:00", "") }),
       el("td", { texto: u.agente || "" }),
@@ -110,6 +112,71 @@
       el("td", { clase: u.ok ? "estado-ok" : "estado-error", texto: u.ok ? "ok" : (u.error || "error") }),
     ])) : [el("tr", {}, [el("td", { colspan: "8", clase: "sub", texto: "Sin actividad todavía." })])]));
   }
+
+  // ---- Cómo conectar: ejemplos con la dirección real y, si recién creaste una, la clave real
+  let claveEjemplo = "", ejemplo = "curl";
+  function ejemplos() {
+    const base = location.origin, ruta = (estado && estado.ruta) || "/api";
+    const perfil = (estado && estado.perfil_por_defecto) || "normal";
+    const clave = claveEjemplo || "TU-CLAVE";
+    const textos = {
+      curl: `curl ${base}${ruta}/chat \\
+  -H "Authorization: Bearer ${clave}" \\
+  -d '{"perfil":"${perfil}","mensajes":[{"rol":"usuario","texto":"Hola, ¿funcionas?"}]}'
+
+# Respuesta: {"texto": "…", "perfil": "${perfil}", "tokens": {…}, "ms": …}
+# Con "stream": true recibes la respuesta por partes.`,
+      python: `# pip install openai
+from openai import OpenAI
+
+ia = OpenAI(base_url="${base}/v1", api_key="${clave}")
+
+r = ia.chat.completions.create(
+    model="${perfil}",              # tu perfil
+    # reasoning_effort="high",      # opcional
+    messages=[
+        {"role": "system", "content": "Eres un asistente útil."},
+        {"role": "user", "content": "Hola, ¿funcionas?"},
+    ],
+)
+print(r.choices[0].message.content)`,
+      js: `const r = await fetch("${base}${ruta}/chat", {
+  method: "POST",
+  headers: { "Authorization": "Bearer ${clave}", "Content-Type": "application/json" },
+  body: JSON.stringify({
+    perfil: "${perfil}",
+    mensajes: [{ rol: "usuario", texto: "Hola, ¿funcionas?" }],
+  }),
+});
+const { texto } = await r.json();
+console.log(texto);`,
+      herramientas: `Elige el proveedor «OpenAI» u «OpenAI compatible» y llena:
+
+  Base URL : ${base}/v1
+  API Key  : ${clave}
+  Model    : ${perfil}
+
+n8n      → Credenciales → OpenAI → Base URL y API Key. En el nodo de chat, Model = ${perfil}
+opencode → proveedor compatible con OpenAI con esa Base URL; modelo = ${perfil}
+Open WebUI, Continue, LangChain, LlamaIndex → igual: Base URL + API Key + Model`,
+    };
+    $("#ejemplo-codigo").textContent = textos[ejemplo];
+    $("#ejemplo-nota").textContent = claveEjemplo
+      ? "Los ejemplos ya traen la clave que acabas de crear. Al recargar la página dejará de verse."
+      : "Crea un agente arriba y los ejemplos se rellenan con su clave.";
+    $("#dato-url-openai").textContent = base + "/v1";
+    $("#dato-url-propia").textContent = base + ruta + "/chat";
+    $("#dato-perfiles").textContent = estado ? Object.keys(estado.perfiles).join(" · ") : "";
+    if (claveEjemplo) $("#dato-clave").textContent = claveEjemplo;
+  }
+  document.querySelectorAll(".pestana").forEach((b) => b.addEventListener("click", () => {
+    document.querySelectorAll(".pestana").forEach((x) => x.classList.toggle("activa", x === b));
+    ejemplo = b.dataset.ej;
+    ejemplos();
+  }));
+  document.querySelectorAll(".copiar").forEach((b) => b.addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText($("#" + b.dataset.de).textContent); aviso("Copiado"); } catch { aviso("Cópialo a mano"); }
+  }));
 
   async function cargar() {
     try { pintar(await api("GET", "estado")); } catch (e) { if (e.message !== "sesión") mostrarLogin(); }
@@ -152,6 +219,8 @@
       const r = await api("POST", "agentes", d);
       pintar(r.estado);
       $("#clave-texto").textContent = r.clave;
+      claveEjemplo = r.clave;
+      ejemplos();
       $("#clave-nueva").hidden = false;
       $("#form-agente").reset();
     } catch (e) { aviso(e.message); }

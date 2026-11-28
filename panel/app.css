@@ -54,3 +54,17 @@ code { background: var(--codigo); padding: 8px 10px; border-radius: 6px; word-br
 .paso { margin: 0; font-weight: 600; color: var(--acento); }
 .pasos { margin-top: 8px; max-width: 420px; }
 .boton-enlace { display: inline-block; padding: 9px 14px; border-radius: 8px; border: 1px solid var(--acento); color: var(--acento); text-decoration: none; font-weight: 600; }
+table.datos th { width: 1%; color: var(--suave); }
+table.datos td code { display: inline-block; padding: 4px 8px; }
+.pestanas { display: flex; gap: 4px; flex-wrap: wrap; margin: 16px 0 0; border-bottom: 1px solid var(--borde); }
+.pestana { background: transparent; color: var(--suave); border: 0; border-bottom: 2px solid transparent; border-radius: 0; font-weight: 500; min-height: 38px; }
+.pestana.activa { color: var(--texto); border-bottom-color: var(--acento); }
+.ejemplo { position: relative; margin-top: 10px; }
+.ejemplo pre { margin: 0; background: var(--codigo); border-radius: 8px; padding: 14px; overflow-x: auto; font-size: 13px; line-height: 1.5; }
+.ejemplo pre code { background: none; padding: 0; white-space: pre; word-break: normal; }
+.ejemplo .copiar { position: absolute; top: 8px; right: 8px; min-height: 32px; padding: 4px 10px; background: var(--tarjeta); }
+.paso-guia { display: flex; align-items: center; gap: 10px; font-size: 15px; margin: 22px 0 6px; }
+.paso-guia span { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--acento); color: var(--acento-texto); font-size: 13px; flex: none; }
+.errores-guia { margin: 0 0 14px; padding-left: 20px; }
+.errores-guia li { margin: 4px 0; }
+.sub code { padding: 2px 6px; font-size: 12px; }
