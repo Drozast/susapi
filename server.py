@@ -210,6 +210,14 @@ def huella(clave):
     return "sha256:" + hashlib.sha256(clave.encode()).hexdigest()
 
 
+def guardar_texto(ruta, texto):
+    tmp = ruta + ".tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(texto)
+    os.replace(tmp, ruta)
+
+
 def guardar_config(cfg):
     guardar_json(cfg["_ruta"], {k: v for k, v in cfg.items() if not k.startswith("_")})
 
@@ -223,6 +231,20 @@ class App:
     def guardar(self):
         with self.lock:
             guardar_config(self.cfg)
+
+    def ruta_token(self):
+        return os.path.expanduser(self.cfg.get("archivo_token", "~/.susapi.env"))
+
+    def cambiar_token(self, token):
+        """Guarda la nueva sesión (una sola cuenta) y la usan las peticiones siguientes, sin reiniciar."""
+        guardar_texto(self.ruta_token(), f"CLAUDE_CODE_OAUTH_TOKEN={token}\n")
+        self.motor.env["CLAUDE_CODE_OAUTH_TOKEN"] = token
+
+    def cuenta_conectada(self):
+        try:
+            return datetime.fromtimestamp(os.path.getmtime(self.ruta_token()), timezone.utc).isoformat(timespec="seconds")
+        except OSError:
+            return None
 
     def agente(self, headers):
         h = headers.get("Authorization", "")

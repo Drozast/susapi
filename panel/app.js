@@ -89,6 +89,10 @@
     $("#perfil-prueba").replaceChildren(...Object.keys(d.perfiles).map((p) => el("option", { value: p }, [p])));
     $("#perfil-prueba").value = d.perfiles[previo] ? previo : d.perfil_por_defecto;
 
+    $("#cuenta-info").textContent = d.cuenta_conectada
+      ? "Conectada el " + new Date(d.cuenta_conectada).toLocaleString("es-CL") + "."
+      : "No hay ninguna cuenta conectada.";
+
     $("#tabla-actividad").replaceChildren(...(d.ultimas.length ? d.ultimas.map((u) => el("tr", {}, [
       el("td", { texto: (u.t || "").replace("T", " ").replace("+00:00", "") }),
       el("td", { texto: u.agente || "" }),
@@ -153,6 +157,34 @@
 
   enviar($("#form-clave"), async (d) => {
     try { await api("POST", "clave", d); $("#form-clave").reset(); aviso("Contraseña cambiada. Se cerraron las otras sesiones."); } catch (e) { aviso(e.message); }
+  });
+
+  $("#reconectar").addEventListener("click", () => {
+    $("#form-reconectar").hidden = false;
+    $("#form-codigo-auth").hidden = true;
+    $("#form-reconectar [name=actual]").focus();
+  });
+
+  enviar($("#form-reconectar"), async (d) => {
+    try {
+      aviso("Preparando el login… puede tardar unos segundos");
+      const r = await api("POST", "cuenta/iniciar", d);
+      if (!/^https:\/\/claude\.ai\/oauth\/authorize\?/.test(r.url)) throw new Error("enlace inesperado");
+      $("#enlace-auth").href = r.url;
+      $("#form-reconectar").reset();
+      $("#form-reconectar").hidden = true;
+      $("#form-codigo-auth").hidden = false;
+    } catch (e) { aviso(e.message); $("#form-reconectar [name=codigo]").value = ""; }
+  });
+
+  enviar($("#form-codigo-auth"), async (d) => {
+    try {
+      aviso("Conectando…");
+      pintar(await api("POST", "cuenta/codigo", d));
+      $("#form-codigo-auth").reset();
+      $("#form-codigo-auth").hidden = true;
+      aviso("Cuenta conectada. Usa «Probar» para verificarla.");
+    } catch (e) { aviso(e.message); }
   });
 
   $("#copiar").addEventListener("click", async () => {

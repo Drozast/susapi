@@ -10,6 +10,7 @@ Seguridad:
 - Auditoría de cada acción en panel.jsonl.
 """
 import base64
+import fcntl
 import getpass
 import hashlib
 import hmac
@@ -17,10 +18,12 @@ import json
 import os
 import re
 import secrets
+import select
 import shutil
 import struct
 import subprocess
 import sys
+import termios
 import threading
 import time
 from collections import deque
@@ -44,6 +47,9 @@ CABECERAS = {
     "Cross-Origin-Resource-Policy": "same-origin",
     "Permissions-Policy": "camera=(), microphone=(), geolocation=(), interest-cohort=()",
 }
+ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[()][0-9A-Za-z]|[\x00-\x08\x0b-\x1f]")
+URL_AUTH = re.compile(r"https://claude\.ai/oauth/authorize\?[^\s\x1b]+")
+TOKEN = re.compile(r"sk-ant-oat[0-9A-Za-z_-]{20,}")
 ESTATICOS = {
     "/panel": ("index.html", "text/html; charset=utf-8"),
     "/panel/": ("index.html", "text/html; charset=utf-8"),
@@ -127,6 +133,8 @@ class Panel:
         self.sesiones, self.fallos, self.fallos_global = {}, {}, deque()
         self.ultimo_contador = 0
         self.lock = threading.Lock()
+        self.lock_cuenta = threading.Lock()  # solo una reconexión a la vez, sin bloquear el resto del panel
+        self.reconexion = None
 
     # -- utilidades
     def ip(self, h):
@@ -360,17 +368,10 @@ class Panel:
             return self.enviar(h, 200, r)
 
         if metodo == "POST" and accion == "clave":
-            with open(self.ruta_admin) as f:
-                admin = json.load(f)
-            actual, nueva = str(d.get("actual", ""))[:256], str(d.get("nueva", ""))
-            k = contador_totp(admin["totp"], str(d.get("codigo", "")))
-            if not verificar_clave(actual, admin["clave"]) or k is None or k <= self.ultimo_contador:
-                self.fallo(self.ip(h))
-                self.auditar(h, "cambiar_clave", False)
-                raise ValueError("contraseña actual o código incorrectos")
+            nueva = str(d.get("nueva", ""))
             if len(nueva) < 12:
                 raise ValueError("la nueva contraseña debe tener al menos 12 caracteres")
-            self.ultimo_contador = k
+            admin = self.reautenticar(h, d, "cambiar_clave")
             admin["clave"] = hash_clave(nueva)
             guardar_json(self.ruta_admin, admin)
             with self.lock:  # cierra las demás sesiones
@@ -378,7 +379,104 @@ class Panel:
             self.auditar(h, "cambiar_clave")
             return self.enviar(h, 200, {"ok": True})
 
+        if metodo == "POST" and accion == "cuenta/iniciar":
+            self.reautenticar(h, d, "reconectar_inicio")
+            url = self.iniciar_reconexion()
+            self.auditar(h, "reconectar_inicio", url is not None)
+            if not url:
+                raise ValueError("no se pudo iniciar el login; revisa los registros del servicio")
+            return self.enviar(h, 200, {"url": url})
+
+        if metodo == "POST" and accion == "cuenta/codigo":
+            codigo = str(d.get("codigo_auth", "")).strip()
+            if not re.fullmatch(r"[A-Za-z0-9_#-]{10,400}", codigo):
+                raise ValueError("código de autorización inválido")
+            ok = self.terminar_reconexion(codigo)
+            self.auditar(h, "reconectar_fin", ok)
+            if not ok:
+                raise ValueError("no se recibió la sesión; vuelve a presionar Reconectar e inténtalo de nuevo")
+            return self.enviar(h, 200, self.estado(s))
+
         self.err(h, 404, "acción no encontrada")
+
+    # -- reautenticación para acciones delicadas (contraseña actual + código 2FA nuevo)
+    def reautenticar(self, h, d, accion):
+        if self.bloqueado(self.ip(h)):
+            raise ValueError("demasiados intentos, espera 15 minutos")
+        with open(self.ruta_admin) as f:
+            admin = json.load(f)
+        k = contador_totp(admin["totp"], str(d.get("codigo", "")))
+        ok = verificar_clave(str(d.get("actual", ""))[:256], admin["clave"])
+        with self.lock:
+            ok = ok and k is not None and k > self.ultimo_contador
+            if ok:
+                self.ultimo_contador = k
+        if not ok:
+            self.fallo(self.ip(h))
+            self.auditar(h, accion, False)
+            time.sleep(1)
+            raise ValueError("contraseña o código incorrectos")
+        return admin
+
+    # -- reconectar la cuenta: corre `claude setup-token` en una terminal virtual
+    def cerrar_reconexion(self):
+        r, self.reconexion = self.reconexion, None
+        if r:
+            try:
+                r["proc"].kill()
+            except Exception:
+                pass
+            os.close(r["fd"])
+
+    def leer_hasta(self, fd, patron, segundos):
+        buf, fin = "", time.time() + segundos
+        while time.time() < fin:
+            listo, _, _ = select.select([fd], [], [], 0.5)
+            if not listo:
+                continue
+            try:
+                trozo = os.read(fd, 65536)
+            except OSError:
+                break
+            if not trozo:
+                break
+            buf += trozo.decode("utf-8", "replace")
+            m = patron.search(ANSI.sub("", buf))
+            if m:
+                return m.group(0)
+        return None
+
+    def iniciar_reconexion(self):
+        with self.lock_cuenta:
+            self.cerrar_reconexion()
+            maestro, esclavo = os.openpty()
+            fcntl.ioctl(esclavo, termios.TIOCSWINSZ, struct.pack("HHHH", 60, 1000, 0, 0))
+            env = {k: v for k, v in self.app.motor.env.items() if k != "CLAUDE_CODE_OAUTH_TOKEN"}
+            env["TERM"] = "xterm-256color"
+            proc = subprocess.Popen([self.app.motor.cli, "setup-token"], stdin=esclavo, stdout=esclavo, stderr=esclavo,
+                                    cwd=self.app.motor.vacio, env=env, start_new_session=True, close_fds=True)
+            os.close(esclavo)
+            self.reconexion = {"proc": proc, "fd": maestro, "creado": time.time()}
+            url = self.leer_hasta(maestro, URL_AUTH, 40)
+            if not url:
+                self.cerrar_reconexion()
+            return url
+
+    def terminar_reconexion(self, codigo):
+        with self.lock_cuenta:
+            r = self.reconexion
+            if not r or time.time() - r["creado"] > 600 or r["proc"].poll() is not None:
+                self.cerrar_reconexion()
+                return False
+            os.write(r["fd"], codigo.encode())
+            time.sleep(0.5)
+            os.write(r["fd"], b"\r")
+            token = self.leer_hasta(r["fd"], TOKEN, 60)
+            self.cerrar_reconexion()
+            if not token:
+                return False
+            self.app.cambiar_token(token)
+            return True
 
     def estado(self, s):
         cfg = self.app.cfg
@@ -393,6 +491,7 @@ class Panel:
                         for n in cfg["claves"]],
             "ultimas": ultimas,
             "max_simultaneas": cfg.get("max_simultaneas", 2),
+            "cuenta_conectada": self.app.cuenta_conectada(),
             "cierra_en_s": INACTIVIDAD,
         }
 
@@ -405,5 +504,8 @@ def selftest_panel():
     assert contador_totp(s, "000000", ahora=59) is None and contador_totp(s, "abc", ahora=59) is None
     g = hash_clave("una-clave-larga")
     assert verificar_clave("una-clave-larga", g) and not verificar_clave("otra", g)
+    pantalla = "\x1b[2K\x1b[1mUse the URL below\x1b[0m\r\nhttps://claude.ai/oauth/authorize?abc_-123\x1b[0m\r\n"
+    assert URL_AUTH.search(ANSI.sub("", pantalla)).group(0) == "https://claude.ai/oauth/authorize?abc_-123"
+    assert TOKEN.search(ANSI.sub("", "\x1b[32msk-ant-oat01-" + "a" * 30 + "\x1b[0m")).group(0) == "sk-ant-oat01-" + "a" * 30
     assert NOMBRE_OK.fullmatch("hermes-1") and not NOMBRE_OK.fullmatch("../x") and not NOMBRE_OK.fullmatch("A")
     print("selftest panel ok")
