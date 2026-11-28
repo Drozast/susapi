@@ -45,3 +45,4 @@ td select, td input { min-height: 34px; padding: 5px 8px; }
 code { background: var(--codigo); padding: 8px 10px; border-radius: 6px; word-break: break-all; font-size: 13px; flex: 1 1 260px; }
 .toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--texto); color: var(--fondo); padding: 10px 16px; border-radius: 8px; font-size: 14px; max-width: calc(100% - 32px); }
 @media (max-width: 600px) { .barra .aviso { display: none; } .barra button { margin-left: auto; } }
+.version { color: var(--suave); font-size: 12px; }
