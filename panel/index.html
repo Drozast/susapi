@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>susapi · panel</title>
-<link rel="stylesheet" href="/panel/app.css?v=7">
-<script src="/panel/app.js?v=7" defer></script>
+<link rel="stylesheet" href="/panel/app.css?v=8">
+<script src="/panel/app.js?v=8" defer></script>
 </head>
 <body>
 
@@ -26,7 +26,7 @@
 
 <div id="vista-panel" hidden>
   <header class="barra">
-    <strong id="nombre-api">susapi</strong> <span class="version">v7</span>
+    <strong id="nombre-api">susapi</strong> <span class="version">v8</span>
     <span class="aviso">La sesión se cierra tras 10 min sin uso</span>
     <button id="salir" class="secundario">Salir</button>
   </header>
@@ -127,8 +127,9 @@
         <li><code>429 limite_de_uso</code>: se acabó el uso de la cuenta; el mensaje dice cuándo se renueva.</li>
         <li><code>503 sin_cuenta</code>: no hay cuenta de Claude con sesión iniciada (sección de arriba).</li>
         <li><code>400 perfil desconocido</code>: el «modelo» debe ser uno de tus perfiles.</li>
+        <li><code>503 overloaded</code>: hay más peticiones que las simultáneas permitidas y la cola se llenó; reintenta.</li>
       </ul>
-      <p class="sub">Usa la clave solo en servidores o scripts, nunca en una página web pública. No hay function calling: sirve para texto, resúmenes, clasificación y JSON.</p>
+      <p class="sub">Usa la clave solo en servidores o scripts, nunca en una página web pública. Soporta function calling (<code>tools</code>) en el formato OpenAI: las herramientas las ejecuta tu agente, nunca este servidor.</p>
     </section>
 
     <section class="tarjeta">

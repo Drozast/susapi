@@ -20,6 +20,8 @@ pay-per-token API key.
 - **Your own API:** `POST /api/chat` with profiles you define (`rapido`, `normal`, `pensador`…).
 - **OpenAI compatible:** `POST /v1/chat/completions`; plug existing tools in by changing the base URL.
 - **Model and effort per request:** each profile sets a model and an effort (`low`, `medium`, `high`, `xhigh`, `max`), and both can be overridden per call.
+- **Function calling:** `tools`, `tool_choice` and parallel calls, also in streaming. Tool-using agents work.
+- **Images** (base64 or https URL), JSON **`response_format`**, real **`usage`** with cache, and **standard errors** (429, 503, 400) so agents can fall back.
 - **Streaming** in both formats.
 - **One key per agent**, with per-agent usage (requests and tokens) and instant revocation.
 - **Web panel** with password + mandatory 2FA.
@@ -119,9 +121,9 @@ Lost your 2FA device? Over SSH: `su - susapi -c "cd ~/susapi && python3 server.p
 ## Limitations
 
 - **Shares your quota** with your normal Claude usage. When it runs out the API returns `429` with `Retry-After`.
-- **No function calling** (client-side tools).
-- About 3 seconds of startup latency per request.
-- No images or attachments yet.
+- Tool-call history is passed to the model as a structured transcript (an approximation of native history).
+- Tool-using agents consume a lot of quota: every step is a request.
+- About 3 seconds of startup latency per request; ~230 MB RAM per in-flight request (plan ~300 MB + 250 MB per concurrent request).
 
 ## Support the project
 

@@ -33,7 +33,7 @@ echo "==> Código ($RAMA)"
 TMP=$(mktemp -d)
 curl -fsSL "$REPO/archive/refs/heads/$RAMA.tar.gz" | tar xz -C "$TMP" --strip-components=1
 mkdir -p "$D"
-cp -r "$TMP"/server.py "$TMP"/panel.py "$TMP"/panel "$TMP"/config.example.json "$D"/
+cp -r "$TMP"/server.py "$TMP"/panel.py "$TMP"/compat.py "$TMP"/mcp_stub.py "$TMP"/panel "$TMP"/config.example.json "$D"/
 rm -rf "$TMP"
 if [ ! -f "$D/config.json" ]; then
   cp "$D/config.example.json" "$D/config.json"

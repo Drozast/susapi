@@ -11,6 +11,7 @@ import hmac
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import tempfile
@@ -21,31 +22,14 @@ from datetime import datetime, timedelta, timezone
 from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import compat
+from compat import ErrorApi, error_del_motor, error_openai, segundos_hasta, selftest_compat
 from panel import CABECERAS, Panel, crear_admin, guardar_json, selftest_panel
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 ESFUERZOS = ("low", "medium", "high", "xhigh", "max")
 ALIAS_ESFUERZO = {"minimal": "low", "none": "low", "bajo": "low", "medio": "medium", "alto": "high"}
 MODELO_OK = re.compile(r"[a-z0-9][a-z0-9.\-\[\]]{0,63}")  # evita valores que el CLI lea como flags
-
-
-class ErrorApi(Exception):
-    def __init__(self, status, mensaje, tipo="peticion_invalida", reintentar_s=None):
-        super().__init__(mensaje)
-        self.status, self.mensaje, self.tipo, self.reintentar_s = status, mensaje, tipo, reintentar_s
-
-
-def segundos_hasta(msg, ahora=None):
-    """'... resets 10:30pm (UTC)' -> segundos hasta esa hora UTC (o None si no se entiende)."""
-    m = re.search(r"resets\s+(\d{1,2})(?::(\d{2}))?\s*([ap]m)", msg, re.I)
-    if not m:
-        return None
-    h = int(m.group(1)) % 12 + (12 if m.group(3).lower() == "pm" else 0)
-    ahora = ahora or datetime.now(timezone.utc)
-    meta = ahora.replace(hour=h, minute=int(m.group(2) or 0), second=0, microsecond=0)
-    if meta <= ahora:
-        meta += timedelta(days=1)
-    return int((meta - ahora).total_seconds())
 
 
 # ---------- lógica pura (probada en --selftest) ----------
@@ -118,66 +102,137 @@ def armar_args(cli, modelo, esfuerzo, archivo_sistema):
 
 # ---------- motor ----------
 
+class Cola:
+    """Cola FIFO: max_simultaneas en curso; las demás esperan en orden de llegada."""
+
+    def __init__(self, maximo, max_esperando):
+        self.maximo, self.max_esperando = max(1, maximo), max(0, max_esperando)
+        self.cv, self.fila, self.activas = threading.Condition(), deque(), 0
+
+    def entrar(self, timeout):
+        yo = object()
+        with self.cv:
+            if len(self.fila) >= self.max_esperando and self.activas >= self.maximo:
+                return False
+            self.fila.append(yo)
+            ok = self.cv.wait_for(lambda: self.fila[0] is yo and self.activas < self.maximo, timeout)
+            self.fila.remove(yo)
+            if ok:
+                self.activas += 1
+            self.cv.notify_all()
+            return ok
+
+    def salir(self):
+        with self.cv:
+            self.activas -= 1
+            self.cv.notify_all()
+
+    def estado(self):
+        return {"activas": self.activas, "esperando": len(self.fila), "max_simultaneas": self.maximo}
+
+
 class Motor:
     def __init__(self, cfg):
         self.cfg = cfg
         self.cli = cfg.get("cli", os.path.expanduser("~/.local/bin/claude"))
-        self.cupo = threading.BoundedSemaphore(cfg.get("max_simultaneas", 2))
+        self.cola = Cola(int(cfg.get("max_simultaneas", 2)), int(cfg.get("max_en_cola", 50)))
         self.vacio = os.path.join(tempfile.gettempdir(), "susapi-vacio")  # cwd sin archivos
         os.makedirs(self.vacio, exist_ok=True)
         self.env = {**os.environ, "DISABLE_AUTOUPDATER": "1"}
+        self.sesion = {"estado": "desconocido", "t": None}
 
-    def correr(self, modelo, esfuerzo, sistema, prompt, al_delta=None):
+    def timeout(self):
+        return max(10, min(int(self.cfg.get("timeout_s", 300)), 1800))
+
+    def _marcar(self, estado):
+        self.sesion = {"estado": estado, "t": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+
+    def proceso(self, args, entrada, al_evento=None):
+        """Corre el CLI con un turno de la cola. al_evento(j) -> True corta el proceso (y devuelve None).
+        Devuelve el evento final 'result'; si trae error, lanza el ErrorApi que corresponde."""
         if not self.env.get("CLAUDE_CODE_OAUTH_TOKEN"):
-            raise ErrorApi(503, "No hay una cuenta conectada. Inicia sesión desde el panel.", "sin_cuenta")
-        if not self.cupo.acquire(timeout=self.cfg.get("espera_cola_s", 120)):
-            raise ErrorApi(503, "cola llena, intenta de nuevo", "ocupado")
-        fd, ruta = tempfile.mkstemp(suffix=".txt")
+            raise ErrorApi(503, "No hay una cuenta conectada. Inicia sesión desde el panel.", "sin_cuenta", 60)
+        if not self.cola.entrar(self.cfg.get("espera_cola_s", 120)):
+            raise ErrorApi(503, "Cola llena: hay demasiadas peticiones en espera, intenta en unos segundos.", "ocupado", 15)
         try:
-            with os.fdopen(fd, "w") as f:
-                f.write(sistema or self.cfg.get("sistema_por_defecto", "Eres un asistente útil."))
-            return self._correr(armar_args(self.cli, modelo, esfuerzo, ruta), prompt, al_delta)
+            final = self._proceso(args, entrada, al_evento)
+            if final is not None and final.get("is_error"):
+                raise error_del_motor(final)
+            self._marcar("ok")
+            return final
+        except ErrorApi as e:
+            if e.tipo in ("limite_de_uso", "sesion_vencida"):
+                self._marcar(e.tipo)
+            raise
         finally:
-            os.unlink(ruta)
-            self.cupo.release()
+            self.cola.salir()
 
-    def _correr(self, args, prompt, al_delta):
+    def _proceso(self, args, entrada, al_evento):
         p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                             text=True, cwd=self.vacio, env=self.env)
-        reloj = threading.Timer(self.cfg.get("timeout_s", 300), p.kill)
+                             text=True, encoding="utf-8", errors="replace", cwd=self.vacio, env=self.env,
+                             start_new_session=True)  # grupo propio: al cortar muere también el servidor MCP
+
+        def matar():
+            try:
+                os.killpg(p.pid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                pass
+
+        vencio = threading.Event()
+        reloj = threading.Timer(self.timeout(), lambda: (vencio.set(), matar()))
         reloj.start()
-        final, ruido = None, []
+
+        def escribir():  # en otro hilo: entradas grandes no bloquean la lectura
+            try:
+                p.stdin.write(entrada)
+                p.stdin.close()
+            except OSError:
+                pass
+
+        threading.Thread(target=escribir, daemon=True).start()
+        final, ruido, cortado = None, [], False
         try:
-            p.stdin.write(prompt)
-            p.stdin.close()
             for linea in p.stdout:
                 try:
                     j = json.loads(linea)
                 except ValueError:
                     ruido = (ruido + [linea.strip()])[-5:]
                     continue
-                if j.get("type") == "stream_event" and al_delta:
+                if j.get("type") == "result":
+                    final = j
+                elif al_evento and al_evento(j):
+                    cortado = True
+                    break
+        finally:
+            reloj.cancel()
+            matar()
+            p.wait()
+        if vencio.is_set():
+            raise ErrorApi(504, f"La respuesta tardó más de {self.timeout()} s (timeout_s).", "timeout")
+        if cortado:
+            return None
+        if final is None:
+            raise ErrorApi(502, "el motor no respondió: " + " | ".join(ruido)[-300:], "motor")
+        return final
+
+    def correr(self, modelo, esfuerzo, sistema, prompt, al_delta=None):
+        """Formato propio (/api/chat): texto de entrada, texto de salida."""
+        fd, ruta = tempfile.mkstemp(suffix=".txt")
+        try:
+            with os.fdopen(fd, "w") as f:
+                f.write(sistema or self.cfg.get("sistema_por_defecto", "Eres un asistente útil."))
+
+            def al_evento(j):
+                if al_delta and j.get("type") == "stream_event":
                     ev = j.get("event", {})
                     d = ev.get("delta", {})
                     if ev.get("type") == "content_block_delta" and d.get("type") == "text_delta":
                         al_delta(d["text"])
-                elif j.get("type") == "result":
-                    final = j
-            p.wait()
+                return False
+
+            final = self.proceso(armar_args(self.cli, modelo, esfuerzo, ruta), prompt, al_evento)
         finally:
-            reloj.cancel()
-            if p.poll() is None:
-                p.kill()
-        if final is None:
-            raise ErrorApi(502, "el motor no respondió: " + " | ".join(ruido)[-300:], "motor")
-        if final.get("is_error"):
-            msg = str(final.get("result") or final.get("api_error_status") or "error del motor")
-            if "limit" in msg.lower() or final.get("api_error_status") == 429:
-                seg = segundos_hasta(msg)
-                cuando = f" Se renueva en {seg // 3600} h {seg % 3600 // 60} min." if seg else ""
-                raise ErrorApi(429, "Se alcanzó el límite de uso de la suscripción." + cuando,
-                               "limite_de_uso", seg or 300)
-            raise ErrorApi(502, msg[:300], "motor")
+            os.unlink(ruta)
         u = final.get("usage") or {}
         entrada = sum(u.get(k, 0) or 0 for k in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
         return final.get("result", ""), {"entrada": entrada, "salida": u.get("output_tokens", 0) or 0}
@@ -228,6 +283,7 @@ class App:
     def __init__(self, cfg):
         self.cfg, self.motor, self.lock = cfg, Motor(cfg), threading.RLock()
         self.esfuerzos, self.modelo_ok, self.huella = ESFUERZOS, MODELO_OK, huella
+        self.resolver = lambda perfil, esfuerzo: resolver(cfg, perfil, None, esfuerzo)
         self.panel = Panel(self) if cfg.get("panel", True) else None
 
     def guardar(self):
@@ -323,8 +379,8 @@ class Manejador(BaseHTTPRequestHandler):
         self.wfile.write(cuerpo)
 
     def error(self, e, openai):
-        extra = {"Retry-After": str(e.reintentar_s or 300)} if e.status == 429 else None
-        cuerpo = {"error": {"message": e.mensaje, "type": e.tipo}} if openai else {"error": {"mensaje": e.mensaje, "tipo": e.tipo}}
+        extra = {"Retry-After": str(e.reintentar_s or 300)} if e.reintentar_s or e.status == 429 else None
+        cuerpo = error_openai(e) if openai else {"error": {"mensaje": e.mensaje, "tipo": e.tipo}}
         self.json_resp(e.status, cuerpo, extra)
 
     def sse_inicio(self):
@@ -342,8 +398,8 @@ class Manejador(BaseHTTPRequestHandler):
 
     def leer_json(self):
         n = int(self.headers.get("Content-Length") or 0)
-        if n > 5_000_000:
-            raise ErrorApi(413, "cuerpo demasiado grande")
+        if n > int(self.app.cfg.get("max_cuerpo_mb", 50)) * 1_000_000:
+            raise ErrorApi(413, "cuerpo demasiado grande (max_cuerpo_mb)")
         try:
             return json.loads(self.rfile.read(n) or b"{}")
         except ValueError:
@@ -366,8 +422,11 @@ class Manejador(BaseHTTPRequestHandler):
         if self.panel("GET"):
             return
         ruta, openai = self.path.split("?")[0], self.path.startswith("/v1/")
-        if ruta == "/salud":
-            return self.json_resp(200, {"ok": True, "nombre": self.app.cfg.get("nombre", "susapi")})
+        if ruta in ("/salud", "/health"):
+            m = self.app.motor
+            return self.json_resp(200, {"ok": True, "nombre": self.app.cfg.get("nombre", "susapi"),
+                                        "cuenta": "conectada" if m.env.get("CLAUDE_CODE_OAUTH_TOKEN") else "sin_cuenta",
+                                        "sesion": m.sesion, "cola": m.cola.estado()})
         agente = self.app.agente(self.headers)
         if not agente:
             return self.error(ErrorApi(401, "clave inválida", "no_autorizado"), openai)
@@ -377,8 +436,7 @@ class Manejador(BaseHTTPRequestHandler):
         if ruta == f"{r}/uso":
             return self.json_resp(200, self.app.uso())
         if ruta == "/v1/models":
-            return self.json_resp(200, {"object": "list", "data": [
-                {"id": n, "object": "model", "created": 0, "owned_by": self.app.cfg.get("nombre", "susapi")} for n in perfiles]})
+            return self.json_resp(200, compat.modelos(self.app.cfg))
         self.error(ErrorApi(404, "ruta no encontrada", "no_encontrado"), openai)
 
     def do_POST(self):
@@ -394,20 +452,15 @@ class Manejador(BaseHTTPRequestHandler):
         t0, registro, empezo = time.time(), {"agente": agente, "ok": False}, False
         try:
             b = self.leer_json()
+            if not isinstance(b, dict):
+                raise ErrorApi(400, "el cuerpo debe ser un objeto JSON")
             if openai:
-                perfil, m, e = resolver(self.app.cfg, b.get("model"), None, b.get("reasoning_effort"))
-            else:
-                perfil, m, e = resolver(self.app.cfg, b.get("perfil"), b.get("modelo"), b.get("esfuerzo"))
-            sis_msgs, turnos = normalizar(b.get("messages") if openai else b.get("mensajes"))
+                return compat.chat(self.app, self, b, registro)
+            perfil, m, e = resolver(self.app.cfg, b.get("perfil"), b.get("modelo"), b.get("esfuerzo"))
+            sis_msgs, turnos = normalizar(b.get("mensajes"))
             sistema = "\n\n".join(x for x in (b.get("sistema", ""), sis_msgs) if x)
             registro.update(perfil=perfil, modelo=m, esfuerzo=e)
             stream = bool(b.get("stream"))
-            cid, creado = "susapi-" + uuid.uuid4().hex[:24], int(t0)
-
-            def chunk(delta, fin=None):
-                return {"id": cid, "object": "chat.completion.chunk", "created": creado, "model": perfil,
-                        "choices": [{"index": 0, "delta": delta, "finish_reason": fin}]}
-
             al_delta = None
             if stream:
                 def al_delta(txt):
@@ -415,9 +468,7 @@ class Manejador(BaseHTTPRequestHandler):
                     if not empezo:
                         self.sse_inicio()
                         empezo = True
-                        if openai:
-                            self.sse(chunk({"role": "assistant", "content": ""}))
-                    self.sse(chunk({"content": txt}) if openai else {"texto": txt})
+                    self.sse({"texto": txt})
 
             texto, tokens = self.app.motor.correr(m, e, sistema, armar_prompt(turnos), al_delta)
             ms = int((time.time() - t0) * 1000)
@@ -425,24 +476,14 @@ class Manejador(BaseHTTPRequestHandler):
             if stream:
                 if not empezo:
                     al_delta("")
-                if openai:
-                    self.sse(chunk({}, "stop"))
-                    self.sse(b"[DONE]")
-                else:
-                    self.sse({"fin": True, "perfil": perfil, "tokens": tokens, "ms": ms})
-            elif openai:
-                self.json_resp(200, {"id": cid, "object": "chat.completion", "created": creado, "model": perfil,
-                                     "choices": [{"index": 0, "message": {"role": "assistant", "content": texto},
-                                                  "finish_reason": "stop"}],
-                                     "usage": {"prompt_tokens": tokens["entrada"], "completion_tokens": tokens["salida"],
-                                               "total_tokens": tokens["entrada"] + tokens["salida"]}})
+                self.sse({"fin": True, "perfil": perfil, "tokens": tokens, "ms": ms})
             else:
                 self.json_resp(200, {"texto": texto, "perfil": perfil, "modelo": m, "esfuerzo": e,
                                      "tokens": tokens, "ms": ms})
         except ErrorApi as ex:
             registro["error"] = ex.tipo
             if empezo:
-                self.sse({"error": {"message" if openai else "mensaje": ex.mensaje, "type" if openai else "tipo": ex.tipo}})
+                self.sse({"error": {"mensaje": ex.mensaje, "tipo": ex.tipo}})
             else:
                 self.error(ex, openai)
         except (BrokenPipeError, ConnectionResetError):
@@ -490,6 +531,11 @@ def selftest():
     a = armar_args("claude", "opus", "high", "/tmp/s.txt")
     assert a[a.index("--model") + 1] == "opus" and a[a.index("--effort") + 1] == "high"
     assert a[a.index("--tools") + 1] == "" and "--no-session-persistence" in a
+    c = Cola(1, 1)
+    assert c.entrar(1) and not c.entrar(0.05)  # lleno: el segundo espera y vence
+    c.salir()
+    assert c.entrar(0.05) and c.estado() == {"activas": 1, "esperando": 0, "max_simultaneas": 1}
+    selftest_compat()
     t = datetime(2026, 11, 28, 20, 0, tzinfo=timezone.utc)
     assert segundos_hasta("You've hit your 5-hour limit · resets 10:30pm (UTC)", t) == 9000
     assert segundos_hasta("resets 7am (UTC)", t) == 11 * 3600 and segundos_hasta("otra cosa", t) is None

@@ -22,7 +22,9 @@
   "perfil_por_defecto": "normal",
   "sistema_por_defecto": "Eres un asistente útil. Responde en el idioma del usuario.",
   "max_simultaneas": 2,
+  "max_en_cola": 50,
   "espera_cola_s": 120,
   "timeout_s": 300,
+  "max_cuerpo_mb": 50,
   "claves": {}
 }

@@ -226,9 +226,10 @@ Continue y otras.
 - **Clave:** `sk-susapi-TU-CLAVE`
 - **Modelo:** el nombre de tu perfil. `GET /v1/models` los lista.
 
-> Recuerda: susapi **no soporta function calling**. Las herramientas que dependen de que el modelo llame funciones
-> (agentes de código con herramientas, por ejemplo) no van a funcionar bien. Para pedir textos, resúmenes,
-> clasificaciones o JSON, funciona perfecto.
+> susapi **soporta function calling** (`tools`) en el formato OpenAI: los agentes que usan herramientas funcionan.
+> Las herramientas siempre las ejecuta tu agente, nunca el servidor de susapi. Cada paso de un agente con
+> herramientas es una petición, así que gasta cupo rápido: configura un modelo de respaldo para cuando
+> recibas un `429`.
 
 ---
 
