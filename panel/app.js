@@ -171,7 +171,7 @@
     $("#cuenta-off").hidden = paso !== 0 || !!(estado && estado.cuenta_conectada);
   }
 
-  $("#cuenta-entrar").addEventListener("click", () => { pasosCuenta(1); $("#form-reconectar [name=etiqueta]").focus(); });
+  $("#cuenta-entrar").addEventListener("click", () => { pasosCuenta(1); $("#form-reconectar [name=actual]").focus(); });
   document.querySelectorAll("form.pasos .cancelar").forEach((b) => b.addEventListener("click", () => {
     $("#form-reconectar").reset(); $("#form-codigo-auth").reset(); pasosCuenta(0);
   }));
@@ -184,7 +184,7 @@
   enviar($("#form-reconectar"), async (d) => {
     try {
       aviso("Preparando el login… puede tardar unos segundos");
-      const r = await api("POST", "cuenta/iniciar", d);
+      const r = await api("POST", "cuenta/iniciar", { actual: d.actual, codigo: d.codigo, etiqueta: d.nombre_cuenta });
       if (!/^https:\/\/claude\.ai\/oauth\/authorize\?/.test(r.url)) throw new Error("enlace inesperado");
       $("#enlace-auth").href = r.url;
       $("#form-reconectar").reset();

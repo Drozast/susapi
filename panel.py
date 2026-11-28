@@ -358,12 +358,16 @@ class Panel:
             if perfil not in cfg["perfiles"]:
                 raise ValueError("perfil no existe")
             p, t0 = cfg["perfiles"][perfil], time.time()
+            registro = {"agente": "panel", "perfil": perfil, "modelo": p["modelo"], "esfuerzo": p["esfuerzo"]}
             try:
                 texto, tokens = app.motor.correr(p["modelo"], p["esfuerzo"], None, "Responde solo con la palabra: listo")
                 r = {"ok": True, "texto": texto, "tokens": tokens}
+                registro.update(ok=True, **tokens)
             except Exception as e:  # ErrorApi u otro: se muestra el motivo
                 r = {"ok": False, "texto": getattr(e, "mensaje", str(e))}
-            r["ms"] = int((time.time() - t0) * 1000)
+                registro.update(ok=False, error=getattr(e, "tipo", "motor"))
+            r["ms"] = registro["ms"] = int((time.time() - t0) * 1000)
+            app.anotar(**registro)  # aparece en Actividad reciente
             self.auditar(h, "probar_motor", r["ok"], perfil=perfil)
             return self.enviar(h, 200, r)
 

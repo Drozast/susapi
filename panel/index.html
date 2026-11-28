@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>susapi · panel</title>
-<link rel="stylesheet" href="/panel/app.css?v=4">
-<script src="/panel/app.js?v=4" defer></script>
+<link rel="stylesheet" href="/panel/app.css?v=5">
+<script src="/panel/app.js?v=5" defer></script>
 </head>
 <body>
 
@@ -26,7 +26,7 @@
 
 <div id="vista-panel" hidden>
   <header class="barra">
-    <strong id="nombre-api">susapi</strong> <span class="version">v4</span>
+    <strong id="nombre-api">susapi</strong> <span class="version">v5</span>
     <span class="aviso">La sesión se cierra tras 10 min sin uso</span>
     <button id="salir" class="secundario">Salir</button>
   </header>
@@ -50,10 +50,10 @@
 
       <form id="form-reconectar" class="columna pasos" hidden>
         <p class="paso">Paso 1 de 2 · Confirma que eres tú</p>
-        <label>Nombre para reconocer la cuenta (opcional)<input name="etiqueta" maxlength="40" placeholder="ej. cuenta trabajo" autocomplete="off"></label>
         <input type="text" name="usuario" autocomplete="username" hidden>
         <label>Tu contraseña del panel<input name="actual" type="password" autocomplete="current-password" required maxlength="256"></label>
         <label>Código de tu app autenticadora<input name="codigo" inputmode="numeric" autocomplete="one-time-code" pattern="\d{6}" maxlength="6" required></label>
+        <label>Nombre para reconocer la cuenta (opcional)<input name="nombre_cuenta" maxlength="40" placeholder="ej. cuenta trabajo" autocomplete="off" data-lpignore="true" data-1p-ignore></label>
         <div class="fila"><button type="submit">Continuar</button><button type="button" class="secundario cancelar">Cancelar</button></div>
       </form>
 
