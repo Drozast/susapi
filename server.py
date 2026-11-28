@@ -17,7 +17,7 @@ import tempfile
 import threading
 import time
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -30,9 +30,22 @@ MODELO_OK = re.compile(r"[a-z0-9][a-z0-9.\-\[\]]{0,63}")  # evita valores que el
 
 
 class ErrorApi(Exception):
-    def __init__(self, status, mensaje, tipo="peticion_invalida"):
+    def __init__(self, status, mensaje, tipo="peticion_invalida", reintentar_s=None):
         super().__init__(mensaje)
-        self.status, self.mensaje, self.tipo = status, mensaje, tipo
+        self.status, self.mensaje, self.tipo, self.reintentar_s = status, mensaje, tipo, reintentar_s
+
+
+def segundos_hasta(msg, ahora=None):
+    """'... resets 10:30pm (UTC)' -> segundos hasta esa hora UTC (o None si no se entiende)."""
+    m = re.search(r"resets\s+(\d{1,2})(?::(\d{2}))?\s*([ap]m)", msg, re.I)
+    if not m:
+        return None
+    h = int(m.group(1)) % 12 + (12 if m.group(3).lower() == "pm" else 0)
+    ahora = ahora or datetime.now(timezone.utc)
+    meta = ahora.replace(hour=h, minute=int(m.group(2) or 0), second=0, microsecond=0)
+    if meta <= ahora:
+        meta += timedelta(days=1)
+    return int((meta - ahora).total_seconds())
 
 
 # ---------- lógica pura (probada en --selftest) ----------
@@ -157,8 +170,12 @@ class Motor:
             raise ErrorApi(502, "el motor no respondió: " + " | ".join(ruido)[-300:], "motor")
         if final.get("is_error"):
             msg = str(final.get("result") or final.get("api_error_status") or "error del motor")
-            limite = "limit" in msg.lower() or final.get("api_error_status") == 429
-            raise ErrorApi(429 if limite else 502, msg[:300], "limite_de_uso" if limite else "motor")
+            if "limit" in msg.lower() or final.get("api_error_status") == 429:
+                seg = segundos_hasta(msg)
+                cuando = f" Se renueva en {seg // 3600} h {seg % 3600 // 60} min." if seg else ""
+                raise ErrorApi(429, "Se alcanzó el límite de uso de la suscripción." + cuando,
+                               "limite_de_uso", seg or 300)
+            raise ErrorApi(502, msg[:300], "motor")
         u = final.get("usage") or {}
         entrada = sum(u.get(k, 0) or 0 for k in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
         return final.get("result", ""), {"entrada": entrada, "salida": u.get("output_tokens", 0) or 0}
@@ -261,7 +278,7 @@ class Manejador(BaseHTTPRequestHandler):
         self.wfile.write(cuerpo)
 
     def error(self, e, openai):
-        extra = {"Retry-After": "300"} if e.status == 429 else None
+        extra = {"Retry-After": str(e.reintentar_s or 300)} if e.status == 429 else None
         cuerpo = {"error": {"message": e.mensaje, "type": e.tipo}} if openai else {"error": {"mensaje": e.mensaje, "tipo": e.tipo}}
         self.json_resp(e.status, cuerpo, extra)
 
@@ -428,6 +445,9 @@ def selftest():
     a = armar_args("claude", "opus", "high", "/tmp/s.txt")
     assert a[a.index("--model") + 1] == "opus" and a[a.index("--effort") + 1] == "high"
     assert a[a.index("--tools") + 1] == "" and "--no-session-persistence" in a
+    t = datetime(2026, 11, 28, 20, 0, tzinfo=timezone.utc)
+    assert segundos_hasta("You've hit your 5-hour limit · resets 10:30pm (UTC)", t) == 9000
+    assert segundos_hasta("resets 7am (UTC)", t) == 11 * 3600 and segundos_hasta("otra cosa", t) is None
     assert huella("x") == huella("x") and huella("x").startswith("sha256:")
     selftest_panel()
     print("selftest ok")
