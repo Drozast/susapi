@@ -43,12 +43,16 @@ API key de pago por token.
 ## Requisitos
 
 - Una suscripción de Claude Pro o Max.
-- Un servidor Ubuntu o Debian con **1 vCPU, 1 GB de RAM y 6 GB de disco** como mínimo. Cada petición en curso usa unos 230 MB (ver [Capacidad](#capacidad)).
+- Un servidor Ubuntu o Debian con **1 vCPU, 1 GB de RAM y 5 GB de disco** como mínimo. Cada petición en curso usa unos 230 MB (ver [Capacidad](#capacidad)).
 - HTTPS delante del puerto de susapi (el panel no funciona sin HTTPS).
 
 **Opción recomendada:** un VPS de [Supertools](https://supertools.cl) (Chile). Creas el VPS, corres el instalador y
 el subdominio con HTTPS se crea desde el panel de Supertools. susapi es gratis igual en cualquier servidor; si
 quieres apoyar el proyecto, contrata ahí tu VPS.
+
+> **Probado en producción en el plan básico de VPS de Supertools: $2.990 CLP al mes (unos USD 2,99).**
+> Es el plan de 1 vCPU, 1 GB de RAM y 5 GB de disco: con eso corre susapi con 2 o 3 peticiones simultáneas,
+> el panel y el function calling. Todas las mediciones de este README se hicieron en ese plan.
 
 ## Instalación
 
@@ -238,7 +242,7 @@ Después de editar el archivo a mano: `systemctl restart susapi`.
 
 ## Capacidad
 
-Medido en un VPS de 1 vCPU y 1 GB de RAM:
+Medido en el plan básico de VPS de Supertools ($2.990 CLP/mes: 1 vCPU, 1 GB de RAM, 5 GB de disco, Ubuntu 22.04):
 
 | | |
 |---|---|
@@ -250,7 +254,7 @@ VPS sugerido según cuántas peticiones simultáneas quieras (`max_simultaneas`)
 
 | Simultáneas | RAM del VPS |
 |---|---|
-| 2–3 | 1 GB (+ 1 GB de swap) |
+| 2–3 | 1 GB (+ 1 GB de swap) — el plan básico de Supertools |
 | 4–6 | 2 GB |
 | 7–10 | 3–4 GB |
 
@@ -270,6 +274,20 @@ python3 server.py --selftest             # pruebas
 La sesión de la cuenta dura un año. Para renovarla o cambiar de cuenta: panel → **Cuenta de Claude** → *Cerrar sesión de la cuenta* y después *Iniciar sesión con tu cuenta de Claude*. Tus agentes y sus claves no cambian.
 
 **Desinstalar:** `systemctl disable --now susapi && rm /etc/systemd/system/susapi.service && userdel -r susapi`
+
+## Estructura del proyecto
+
+| Archivo | Qué hace |
+|---|---|
+| `server.py` | Servidor HTTP, formato propio `/api/chat`, cola FIFO, motor (ejecuta Claude Code) y `/health` |
+| `compat.py` | Ruta compatible con OpenAI: function calling, streaming, imágenes, `response_format` y errores estándar |
+| `mcp_stub.py` | Servidor MCP mínimo que expone las herramientas de tus agentes sin ejecutar nada |
+| `panel.py` + `panel/` | Panel web: login con 2FA, agentes, perfiles, cuenta de Claude, tutorial de conexión, actividad |
+| `instalar.sh` | Instalador y actualizador de un comando |
+| `config.example.json` | Configuración de ejemplo |
+| `TUTORIAL.md` | Guía paso a paso para quien nunca ha usado un servidor |
+
+Pruebas: `python3 server.py --selftest`. Sin dependencias: solo Python 3.10+ de la librería estándar.
 
 ## Apoya el proyecto
 

@@ -14,7 +14,7 @@ de Claude con una clave tuya, eligiendo modelo y esfuerzo, y un panel para admin
 ## Qué necesitas
 
 - Una suscripción de **Claude Pro o Max** activa.
-- Un **servidor (VPS)** encendido 24/7 donde corra susapi. Mínimo: 1 vCPU, 1 GB de RAM, 6 GB de disco.
+- Un **servidor (VPS)** encendido 24/7 donde corra susapi. Mínimo: 1 vCPU, 1 GB de RAM, 5 GB de disco.
 - Tu teléfono con una app de códigos 2FA: Google Authenticator, Microsoft Authenticator, 1Password o Authy.
 
 ### ¿Dónde lo monto? Recomendado: un VPS de Supertools 🇨🇱
@@ -26,7 +26,7 @@ creador** para que el proyecto siga creciendo, la mejor forma es montarlo en un 
 - Es el entorno donde susapi se desarrolla y se prueba: funciona a la primera.
 - El subdominio con HTTPS (`tu-nombre.supertools.cl`) se crea sin configurar certificados ni DNS.
 - Servidores en Chile y soporte en español.
-- Con el plan más chico alcanza.
+- Con el **plan básico de $2.990 CLP al mes** (unos USD 2,99) alcanza: es justo en el que se desarrolló y se probó susapi.
 
 Cada VPS que se contrata para susapi financia directamente su desarrollo. ¡Gracias! 🙌
 
@@ -38,10 +38,10 @@ Si prefieres otro proveedor, sigue igual esta guía: en el paso 4 tienes la alte
 
 **En Supertools:**
 1. Entra a [supertools.cl](https://supertools.cl) y crea tu cuenta.
-2. Contrata un VPS con Ubuntu. El plan más chico (1 vCPU, 1 GB) sirve para uso personal; si vas a tener muchos agentes trabajando a la vez, elige uno con más RAM.
+2. Contrata un VPS con Ubuntu. El **plan básico** ($2.990 CLP al mes: 1 vCPU, 1 GB de RAM, 5 GB de disco) sirve para 2 o 3 peticiones a la vez. Si vas a tener muchos agentes trabajando al mismo tiempo, elige uno con más RAM (ver la tabla de [Capacidad](README.md#capacidad)).
 3. Cuando esté encendido, en el panel de tu VPS verás cómo entrar: la **terminal web** o el comando **SSH**.
 
-**En otro proveedor:** crea un servidor Ubuntu 22.04 o 24.04 con al menos 1 GB de RAM y 6 GB de disco, y entra por SSH.
+**En otro proveedor:** crea un servidor Ubuntu 22.04 o 24.04 con al menos 1 GB de RAM y 5 GB de disco, y entra por SSH.
 
 ## Paso 2 · Entra al servidor como root
 

@@ -31,11 +31,15 @@ pay-per-token API key.
 ## Requirements
 
 - A Claude Pro or Max subscription.
-- An Ubuntu or Debian server with at least **1 vCPU, 1 GB RAM and 6 GB disk**. Each in-flight request uses about 200 MB.
+- An Ubuntu or Debian server with at least **1 vCPU, 1 GB RAM and 5 GB disk**. Each in-flight request uses about 230 MB.
 - HTTPS in front of the susapi port (the panel requires HTTPS).
 
 Recommended: a [Supertools](https://supertools.cl) VPS (Chile), where the HTTPS subdomain is one click. susapi is
 free on any server; if you want to support the project, host it there.
+
+> **Tested in production on Supertools' basic VPS plan: CLP 2,990 per month (about USD 2.99).** 1 vCPU, 1 GB RAM,
+> 5 GB disk: enough for susapi with 2–3 concurrent requests, the panel and function calling. All measurements in
+> this README come from that plan.
 
 ## Install
 
